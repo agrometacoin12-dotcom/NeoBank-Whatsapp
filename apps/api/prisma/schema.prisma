@@ -1,0 +1,131 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ────────────────────────────────────────────────────────────────
+
+enum UserStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  BLOCKED
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum AccountStatus {
+  ACTIVE
+  FROZEN
+  CLOSED
+}
+
+enum TransactionType {
+  TRANSFER
+  DEPOSIT
+  WITHDRAWAL
+  FEE
+  REVERSAL
+}
+
+enum TransactionStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REVERSED
+}
+
+// ─── Models ───────────────────────────────────────────────────────────────
+
+model User {
+  id        String     @id @default(cuid())
+  phone     String     @unique
+  name      String?
+  pinHash   String?
+  status    UserStatus @default(PENDING)
+  role      Role       @default(USER)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  account           Account?
+  conversationState ConversationState?
+  sentTransactions  Transaction[]      @relation("SentTransactions")
+  receivedTransactions Transaction[]   @relation("ReceivedTransactions")
+
+  @@index([phone])
+}
+
+model Account {
+  id            String        @id @default(cuid())
+  userId        String        @unique
+  accountNumber String        @unique
+  balance       Decimal       @default(0) @db.Decimal(19, 4)
+  dailySpent    Decimal       @default(0) @db.Decimal(19, 4)
+  dailyResetAt  DateTime      @default(now())
+  currency      String        @default("NGN")
+  status        AccountStatus @default(ACTIVE)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  user                 User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  outgoingTransactions Transaction[] @relation("FromAccount")
+  incomingTransactions Transaction[] @relation("ToAccount")
+
+  @@index([accountNumber])
+}
+
+model Transaction {
+  id            String            @id @default(cuid())
+  reference     String            @unique
+  fromAccountId String?
+  toAccountId   String?
+  senderId      String?
+  receiverId    String?
+  amount        Decimal           @db.Decimal(19, 4)
+  fee           Decimal           @default(0) @db.Decimal(19, 4)
+  type          TransactionType
+  status        TransactionStatus @default(PENDING)
+  description   String?
+  metadata      Json?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  fromAccount Account? @relation("FromAccount", fields: [fromAccountId], references: [id])
+  toAccount   Account? @relation("ToAccount", fields: [toAccountId], references: [id])
+  sender      User?    @relation("SentTransactions", fields: [senderId], references: [id])
+  receiver    User?    @relation("ReceivedTransactions", fields: [receiverId], references: [id])
+
+  @@index([fromAccountId])
+  @@index([toAccountId])
+  @@index([senderId])
+  @@index([createdAt])
+}
+
+model ConversationState {
+  id        String    @id @default(cuid())
+  userId    String    @unique
+  state     String    @default("IDLE")
+  context   Json?
+  attempts  Int       @default(0)
+  expiresAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model AdminUser {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
