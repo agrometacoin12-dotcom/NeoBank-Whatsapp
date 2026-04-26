@@ -61,8 +61,8 @@ async function setState(
   const expiresAt = new Date(Date.now() + SESSION_TTL_MINUTES * 60 * 1000);
   await prisma.conversationState.upsert({
     where: { userId },
-    create: { userId, state, context, attempts, expiresAt },
-    update: { state, context, attempts, expiresAt },
+    create: { userId, state, context: context as object, attempts, expiresAt },
+    update: { state, context: context as object, attempts, expiresAt },
   });
 }
 
